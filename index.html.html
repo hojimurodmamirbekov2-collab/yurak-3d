@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D Ultra-Smooth Yurak — 110+ til</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070004;
+      color: #ffffff;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #sceneCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+
+    #sceneCanvas:active {
+      cursor: grabbing;
+    }
+
+    .glass-btn {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 175, 215, 0.25);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      transition: background 0.18s ease, transform 0.15s ease, border-color 0.18s ease;
+    }
+
+    .glass-btn:hover {
+      background: rgba(255, 65, 145, 0.26);
+      border-color: rgba(255, 195, 225, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .glass-btn:active {
+      transform: scale(0.94);
+    }
+
+    .lang-badge {
+      background: rgba(255, 30, 115, 0.22);
+      border: 1px solid rgba(255, 145, 200, 0.38);
+      box-shadow: 0 0 14px rgba(255, 30, 110, 0.26);
+    }
+
+    .phrase-glow {
+      text-shadow: 0 0 14px rgba(255, 95, 165, 0.9), 0 0 28px rgba(255, 20, 100, 0.65);
+    }
+
+    .selected-display {
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .selected-display.fade-out {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  </style>
+</head>
+<body>
+  <!-- High-Performance 60 FPS Fullscreen Canvas -->
+  <canvas id="sceneCanvas" aria-label="110 dan ortiq tillarda 3D yurak animatsiyasi"></canvas>
+
+  <!-- Minimal Uzbek Header & Controls -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="flex items-center gap-2.5 pointer-events-auto">
+      <span id="langCountBadge" class="lang-badge rounded-full px-3 py-1 text-[11px] sm:text-xs font-semibold tracking-wide text-pink-100">
+        110+ til
+      </span>
+      <p class="hidden sm:block text-[11px] tracking-[0.14em] uppercase text-pink-200/80 font-light">
+        Surib aylantiring • So'zni bosing
+      </p>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <button id="zoomOutBtn" type="button" title="Uzoqlashtirish" class="glass-btn rounded-full w-8 h-8 flex items-center justify-center text-sm font-semibold text-pink-100 cursor-pointer">
+        −
+      </button>
+      <button id="zoomInBtn" type="button" title="Yaqinlashtirish" class="glass-btn rounded-full w-8 h-8 flex items-center justify-center text-sm font-semibold text-pink-100 cursor-pointer">
+        +
+      </button>
+      <button id="replayBtn" type="button" class="glass-btn rounded-full px-3 py-1.5 text-[11px] sm:text-xs font-medium text-pink-100 flex items-center gap-1.5 cursor-pointer">
+        <span>↻</span>
+        <span>Qayta yig'ish</span>
+      </button>
+      <button id="toggleRotateBtn" type="button" class="glass-btn rounded-full px-3 py-1.5 text-[11px] sm:text-xs font-medium text-pink-100 flex items-center gap-1.5 cursor-pointer">
+        <span id="toggleIcon">⏸</span>
+        <span id="toggleLabel">Aylanish</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Bottom Selected Phrase & Language Display -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 pb-5 sm:pb-7 px-4 text-center pointer-events-none">
+    <div id="selectedDisplay" class="selected-display">
+      <div id="phraseText" class="text-2xl sm:text-4xl font-bold text-white phrase-glow tracking-wide">
+        Men seni sevaman
+      </div>
+      <div id="langText" class="text-xs sm:text-sm text-pink-200/90 mt-1.5 tracking-[0.18em] uppercase font-medium">
+        O'zbekcha
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // 112 distinct languages saying "I love you"
+      const phrases = [
+        { text: "Men seni sevaman", lang: "O'zbekcha" },
+        { text: "I love you", lang: "English" },
+        { text: "Я тебя люблю", lang: "Русский" },
+        { text: "Men seni súyemen", lang: "Qaraqalpaqsha" },
+        { text: "Мен сені сүйемін", lang: "Қазақша (Qozoqcha)" },
+        { text: "Мен сени сүйөм", lang: "Кыргызча (Qirg'izcha)" },
+        { text: "Ман туро дӯст медорам", lang: "Тоҷикӣ (Tojikcha)" },
+        { text: "Men seni söýýärin", lang: "Türkmençe (Turkmancha)" },
+        { text: "Seni seviyorum", lang: "Türkçe" },
+        { text: "Mən səni sevirəm", lang: "Azərbaycanca" },
+        { text: "مەن سېنى سۆيىمەن", lang: "ئۇيغۇرچە (Uyghur)" },
+        { text: "أحبك", lang: "العربية (Arabic)" },
+        { text: "دوستت دارم", lang: "فارسی (Persian)" },
+        { text: "میں تم سے پیار کرتا ہوں", lang: "اردو (Urdu)" },
+        { text: "मैं तुमसे प्यार करता हूँ", lang: "हिन्दी (Hindi)" },
+        { text: "আমি তোমায় ভালোবাসি", lang: "বাংলা (Bengali)" },
+        { text: "ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ", lang: "ਪੰਜਾਬੀ (Punjabi)" },
+        { text: "நான் உன்னை காதலிக்கிறேன்", lang: "தமிழ் (Tamil)" },
+        { text: "నేను నిన్ను ప్రేమిస్తున్నాను", lang: "తెలుగు (Telugu)" },
+        { text: "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ", lang: "ಕನ್ನಡ (Kannada)" },
+        { text: "ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു", lang: "മലയാളം (Malayalam)" },
+        { text: "मी तुझ्यावर प्रेम करतो", lang: "मराठी (Marathi)" },
+        { text: "હું તને પ્રેમ કરું છું", lang: "ગુજરાતી (Gujarati)" },
+        { text: "म तिमीलाई माया गर्छु", lang: "नेपाली (Nepali)" },
+        { text: "මම ඔයාට ආදරෙයි", lang: "සිංහල (Sinhala)" },
+        { text: "ฉันรักคุณ", lang: "ไทย (Thai)" },
+        { text: "Anh yêu em", lang: "Tiếng Việt" },
+        { text: "Aku cinta kamu", lang: "Bahasa Indonesia" },
+        { text: "Saya cintakan awak", lang: "Bahasa Melayu" },
+        { text: "Mahal kita", lang: "Tagalog (Filipino)" },
+        { text: "我爱你", lang: "中文 (简体)" },
+        { text: "我愛你", lang: "中文 (繁體)" },
+        { text: "我愛你", lang: "粵語 (Cantonese)" },
+        { text: "我愛汝", lang: "台灣話 (Taiwanese)" },
+        { text: "愛してる", lang: "日本語 (Japanese)" },
+        { text: "사랑해", lang: "한국어 (Korean)" },
+        { text: "Je t'aime", lang: "Français" },
+        { text: "Te amo", lang: "Español" },
+        { text: "Ti amo", lang: "Italiano" },
+        { text: "Eu te amo", lang: "Português" },
+        { text: "Ich liebe dich", lang: "Deutsch" },
+        { text: "Ik hou van jou", lang: "Nederlands" },
+        { text: "Kocham cię", lang: "Polski" },
+        { text: "Я тебе кохаю", lang: "Українська" },
+        { text: "Я цябе кахаю", lang: "Беларуская" },
+        { text: "Miluji tě", lang: "Čeština" },
+        { text: "Ľúbim ťa", lang: "Slovenčina" },
+        { text: "Szeretlek", lang: "Magyar" },
+        { text: "Te iubesc", lang: "Română" },
+        { text: "Обичам те", lang: "Български" },
+        { text: "Волим те", lang: "Srpski" },
+        { text: "Volim te", lang: "Hrvatski" },
+        { text: "Volim te", lang: "Bosanski" },
+        { text: "Ljubim te", lang: "Slovenščina" },
+        { text: "Те сакам", lang: "Македонски" },
+        { text: "Të dua", lang: "Shqip (Albanian)" },
+        { text: "Σ' αγαπώ", lang: "Ελληνικά (Greek)" },
+        { text: "Jag älskar dig", lang: "Svenska" },
+        { text: "Jeg elsker dig", lang: "Dansk" },
+        { text: "Jeg elsker deg", lang: "Norsk" },
+        { text: "Minä rakastan sinua", lang: "Suomi" },
+        { text: "Ég elska þig", lang: "Íslenska" },
+        { text: "Ma armastan sind", lang: "Eesti" },
+        { text: "Es tevi mīlu", lang: "Latviešu" },
+        { text: "Aš tave myliu", lang: "Lietuvių" },
+        { text: "T'estimo", lang: "Català" },
+        { text: "Quérote", lang: "Galego" },
+        { text: "Maite zaitut", lang: "Euskara (Basque)" },
+        { text: "Tá grá agam duit", lang: "Gaeilge (Irish)" },
+        { text: "Rwy'n dy garu di", lang: "Cymraeg (Welsh)" },
+        { text: "Tha gaol agam ort", lang: "Gàidhlig (Scottish)" },
+        { text: "Inħobbok", lang: "Malti (Maltese)" },
+        { text: "Ech hunn dech gär", lang: "Lëtzebuergesch" },
+        { text: "მიყვარხარ", lang: "ქართული (Georgian)" },
+        { text: "Ես քեզ սիրում եմ", lang: "Հայերեն (Armenian)" },
+        { text: "אני אוהב אותך", lang: "עברית (Hebrew)" },
+        { text: "Nakupenda", lang: "Kiswahili" },
+        { text: "እወድሃለሁ", lang: "አማርኛ (Amharic)" },
+        { text: "Ina sonki", lang: "Hausa" },
+        { text: "Mo nifẹ rẹ", lang: "Yorùbá" },
+        { text: "A hụrụ m gị n'anya", lang: "Igbo" },
+        { text: "Ngiyakuthanda", lang: "isiZulu" },
+        { text: "Ndiyakuthanda", lang: "isiXhosa" },
+        { text: "Ke a o rata", lang: "Sesotho" },
+        { text: "Ek het jou lief", lang: "Afrikaans" },
+        { text: "Tiako ianao", lang: "Malagasy" },
+        { text: "Waan ku jeclahay", lang: "Somali" },
+        { text: "Sin jaalladha", lang: "Oromo" },
+        { text: "Ndagukunda", lang: "Kinyarwanda" },
+        { text: "Ndimakukonda", lang: "Chichewa" },
+        { text: "Ndinokuda", lang: "Shona" },
+        { text: "Ke a go rata", lang: "Setswana" },
+        { text: "Dama la bëgg", lang: "Wolof" },
+        { text: "Nalingi yo", lang: "Lingala" },
+        { text: "Aloha au iā 'oe", lang: "ʻŌlelo Hawaiʻi" },
+        { text: "Aroha ahau ki a koe", lang: "Te Reo Māori" },
+        { text: "Ou te alofa ia te oe", lang: "Samoan" },
+        { text: "ʻOku ou ʻofa atu", lang: "Tongan" },
+        { text: "Au domoni iko", lang: "Fijian" },
+        { text: "Ua here vau ia oe", lang: "Tahitian" },
+        { text: "Rohayhu", lang: "Guarani" },
+        { text: "Kuyayki", lang: "Quechua" },
+        { text: "Nimitzetlazohtla", lang: "Nahuatl" },
+        { text: "Ayóó'ánííníshní", lang: "Navajo" },
+        { text: "ᎬᎨᏳᎢ", lang: "Cherokee" },
+        { text: "Nagligivagit", lang: "Inuit" },
+        { text: "Mi amas vin", lang: "Esperanto" },
+        { text: "Te amo", lang: "Latina" },
+        { text: "qamuSHa'", lang: "Klingon (tlhIngan)" },
+        { text: "Мин сине яратам", lang: "Татарча" },
+        { text: "Мин һине яратам", lang: "Башҡортса" },
+        { text: "Би чамд хайртай", lang: "Монгол" }
+      ];
+
+      // DOM elements
+      const canvas = document.getElementById("sceneCanvas");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const langCountBadge = document.getElementById("langCountBadge");
+      const selectedDisplay = document.getElementById("selectedDisplay");
+      const phraseText = document.getElementById("phraseText");
+      const langText = document.getElementById("langText");
+
+      const replayBtn = document.getElementById("replayBtn");
+      const toggleRotateBtn = document.getElementById("toggleRotateBtn");
+      const toggleIcon = document.getElementById("toggleIcon");
+      const toggleLabel = document.getElementById("toggleLabel");
+      const zoomInBtn = document.getElementById("zoomInBtn");
+      const zoomOutBtn = document.getElementById("zoomOutBtn");
+
+      langCountBadge.textContent = `${phrases.length} ta til`;
+
+      // Offscreen cached glow aura & background canvas (ZERO per-frame shadowBlur!)
+      const bgCanvas = document.createElement("canvas");
+      const bgCtx = bgCanvas.getContext("2d", { alpha: false });
+      const glowSprite = document.createElement("canvas");
+      const glowSize = 256;
+      glowSprite.width = glowSize;
+      glowSprite.height = glowSize;
+      const gCtx = glowSprite.getContext("2d");
+      const radGrad = gCtx.createRadialGradient(
+        glowSize / 2, glowSize / 2, 0,
+        glowSize / 2, glowSize / 2, glowSize / 2
+      );
+      radGrad.addColorStop(0, "rgba(255, 65, 145, 0.34)");
+      radGrad.addColorStop(0.45, "rgba(215, 25, 105, 0.14)");
+      radGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      gCtx.fillStyle = radGrad;
+      gCtx.fillRect(0, 0, glowSize, glowSize);
+
+      // Viewport & DPR (capped at 1.5 for buttery 60 FPS on phones)
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      let cx = width / 2;
+      let cy = height / 2;
+
+      // 3D state
+      let nodes = [];
+      let contourPts = [];
+      let particles = [];
+      let activeIndex = 0;
+
+      let rotX = -0.1;
+      let rotY = 0;
+      let velX = 0;
+      let velY = 0;
+      let zoom = 1.0;
+      let targetZoom = 1.0;
+      let autoRotate = true;
+
+      let isDragging = false;
+      let dragMoved = false;
+      let lastX = 0;
+      let lastY = 0;
+      let initialPinchDist = null;
+
+      // Gathering animation state
+      let gathering = true;
+      let gatherElapsed = 0;
+      const GATHER_DURATION = 2.6; // seconds
+      let lastTime = 0;
+      let elapsedTotal = 0;
+
+      // Reusable arrays for depth sorting without allocating per frame
+      let drawOrder = [];
+
+      function easeOutCubic(t) {
+        const inv = 1 - t;
+        return 1 - inv * inv * inv;
+      }
+
+      function heartXY(t) {
+        const s = Math.sin(t);
+        const x = 16 * s * s * s;
+        const y = -(
+          13 * Math.cos(t) -
+          5 * Math.cos(2 * t) -
+          2 * Math.cos(3 * t) -
+          Math.cos(4 * t)
+        );
+        return { x, y };
+      }
+
+      function renderStaticBackground() {
+        bgCanvas.width = Math.max(1, Math.floor(width));
+        bgCanvas.height = Math.max(1, Math.floor(height));
+        const g = bgCtx.createRadialGradient(
+          cx, cy * 0.96, 10,
+          cx, cy, Math.max(width, height) * 0.72
+        );
+        g.addColorStop(0, "#4a0624");
+        g.addColorStop(0.42, "#19020c");
+        g.addColorStop(1, "#050003");
+        bgCtx.fillStyle = g;
+        bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+      }
+
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        cx = width / 2;
+        cy = height / 2;
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        renderStaticBackground();
+        initParticles();
+      }
+
+      function initParticles() {
+        const count = width < 640 ? 38 : 65;
+        particles.length = 0;
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            r: 0.9 + Math.random() * 1.9,
+            vy: 10 + Math.random() * 18,
+            vx: (Math.random() - 0.5) * 8,
+            alpha: 0.22 + Math.random() * 0.55,
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      function addNode(tx, ty, tz, phraseIdx, baseSize, isRim) {
+        const p = phrases[phraseIdx % phrases.length];
+        const angle = Math.random() * Math.PI * 2;
+        const radius = 34 + Math.random() * 34;
+        nodes.push({
+          text: p.text,
+          lang: p.lang,
+          startX: Math.cos(angle) * radius,
+          startY: (Math.random() - 0.5) * 56,
+          startZ: Math.sin(angle) * radius,
+          tx, ty, tz,
+          baseSize,
+          isRim,
+          phase: Math.random() * Math.PI * 2,
+          // Pre-allocated projected screen values for fast sorting & hit-testing
+          sx: 0,
+          sy: 0,
+          sz: 0,
+          fov: 1
+        });
+      }
+
+      // Build dense, fully filled 3D heart shell (~235 nodes)
+      function buildHeart() {
+        nodes.length = 0;
+        contourPts.length = 0;
+
+        // Luminous contour rim reference points
+        const rimSamples = 84;
+        for (let i = 0; i < rimSamples; i++) {
+          const t = (i / rimSamples) * Math.PI * 2;
+          const pt = heartXY(t);
+          contourPts.push({ x: pt.x, y: pt.y });
+        }
+
+        let idx = 0;
+
+        // 1. Sharp outer contour rim (unmistakable silhouette)
+        const outerCount = 54;
+        for (let i = 0; i < outerCount; i++) {
+          const t = (i / outerCount) * Math.PI * 2;
+          const pt = heartXY(t);
+          addNode(pt.x, pt.y, 0, idx++, 10.6, true);
+        }
+
+        // 2. Dense front & back volumetric pillow shell layers
+        const shellLayers = [
+          { scale: 0.90, z: 2.3, count: 36 },
+          { scale: 0.78, z: 4.1, count: 28 },
+          { scale: 0.62, z: 5.7, count: 20 },
+          { scale: 0.44, z: 6.9, count: 12 },
+          { scale: 0.24, z: 7.7, count: 6 }
+        ];
+
+        for (let l = 0; l < shellLayers.length; l++) {
+          const layer = shellLayers[l];
+          for (let i = 0; i < layer.count; i++) {
+            const t = (i / layer.count) * Math.PI * 2 + l * 0.35;
+            const pt = heartXY(t);
+            const x = pt.x * layer.scale;
+            const y = pt.y * layer.scale;
+            // Front shell
+            addNode(x, y, layer.z, idx++, 9.6, false);
+            // Back shell
+            addNode(x, y, -layer.z, idx++, 9.6, false);
+          }
+        }
+
+        // 3. Inner volumetric fill nodes for rich 3D depth from every angle
+        const fillCount = 24;
+        for (let i = 0; i < fillCount; i++) {
+          const t = (i / fillCount) * Math.PI * 2 * 1.7;
+          const r = 0.22 + (i % 5) * 0.14;
+          const pt = heartXY(t);
+          const z = Math.sin(i * 1.7) * 3.8;
+          addNode(pt.x * r, pt.y * r, z, idx++, 9.2, false);
+        }
+
+        // 4. Centerpiece highlight ("Men seni sevaman" — O'zbekcha)
+        activeIndex = nodes.length;
+        nodes.push({
+          text: phrases[0].text,
+          lang: phrases[0].lang,
+          startX: 0,
+          startY: -22,
+          startZ: 30,
+          tx: 0,
+          ty: 0.5,
+          tz: 7.8,
+          baseSize: 13.5,
+          isRim: true,
+          phase: 0,
+          sx: 0,
+          sy: 0,
+          sz: 0,
+          fov: 1
+        });
+
+        drawOrder.length = nodes.length;
+        for (let i = 0; i < nodes.length; i++) {
+          drawOrder[i] = i;
+        }
+
+        startGathering();
+      }
+
+      function startGathering() {
+        gathering = true;
+        gatherElapsed = 0;
+      }
+
+      function updateSelectedDisplay(node) {
+        selectedDisplay.classList.add("fade-out");
+        setTimeout(() => {
+          phraseText.textContent = node.text;
+          langText.textContent = node.lang;
+          selectedDisplay.classList.remove("fade-out");
+        }, 140);
+      }
+
+      // Main 60 FPS animation loop with delta-time clamping
+      function animate(now) {
+        if (!lastTime) lastTime = now;
+        const dt = Math.min((now - lastTime) * 0.001, 0.05);
+        lastTime = now;
+        elapsedTotal += dt;
+
+        // Update opening gather animation
+        if (gathering) {
+          gatherElapsed += dt;
+          if (gatherElapsed >= GATHER_DURATION) {
+            gatherElapsed = GATHER_DURATION;
+            gathering = false;
+          }
+        }
+        const rawProgress = gatherElapsed / GATHER_DURATION;
+        const eased = easeOutCubic(rawProgress);
+
+        // Smooth zoom interpolation
+        zoom += (targetZoom - zoom) * Math.min(1, dt * 8);
+
+        // Rotation & inertia
+        if (!isDragging) {
+          const damp = Math.pow(0.06, dt);
+          velX *= damp;
+          velY *= damp;
+          rotX += velX;
+          rotY += velY;
+
+          if (autoRotate) {
+            const swirlBoost = gathering ? (1 - eased) * 1.45 : 0;
+            rotY += (0.28 + swirlBoost) * dt;
+          }
+        }
+
+        // Draw cached static background (fast blit)
+        ctx.drawImage(bgCanvas, 0, 0);
+
+        // Gentle heartbeat pulse
+        const sBeat = Math.sin(elapsedTotal * 2.75);
+        const beat = sBeat * sBeat * sBeat * sBeat * 0.065 * eased;
+        const pulseScale = 1 + beat;
+
+        const minDim = Math.min(width, height * 0.78);
+        const heartScale = (minDim / 39) * pulseScale * zoom;
+        const perspective = 680;
+
+        // Draw pre-rendered glow sprite behind heart (fast GPU blit)
+        const auraSize = Math.min(width, height) * (0.95 + beat * 1.2);
+        ctx.drawImage(glowSprite, cx - auraSize / 2, cy - auraSize / 2, auraSize, auraSize);
+
+        // Update & draw subtle floating ambient dots
+        ctx.fillStyle = "rgba(255, 130, 195, 0.55)";
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y -= p.vy * dt;
+          if (p.y < -8) {
+            p.y = height + 8;
+            p.x = Math.random() * width;
+          }
+          if (p.x < -8) p.x = width + 8;
+          if (p.x > width + 8) p.x = -8;
+          const tw = 0.5 + 0.5 * Math.sin(elapsedTotal * 2.1 + p.phase);
+          ctx.globalAlpha = p.alpha * tw;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Pre-compute rotation trig once per frame
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        const cosX = Math.cos(rotX);
+        const sinX = Math.sin(rotX);
+
+        // Draw crisp neon wireframe heart rim (no shadowBlur!)
+        if (eased > 0.15) {
+          const rimAlpha = Math.min(0.42, (eased - 0.15) * 0.5);
+          ctx.beginPath();
+          for (let i = 0; i < contourPts.length; i++) {
+            const pt = contourPts[i];
+            const x1 = pt.x * cosY;
+            const z1 = pt.x * sinY;
+            const y2 = pt.y * cosX - z1 * sinX;
+            const z2 = pt.y * sinX + z1 * cosX;
+            const fov = perspective / (perspective + z2 * heartScale);
+            const sx = cx + x1 * heartScale * fov;
+            const sy = cy + y2 * heartScale * fov;
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = `rgba(255, 65, 145, ${rimAlpha.toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // Swirl trig for gathering
+        const swirl = (1 - eased) * 2.5;
+        const cosS = Math.cos(swirl);
+        const sinS = Math.sin(swirl);
+
+        // Project all 3D word nodes
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          const sx0 = n.startX * cosS - n.startZ * sinS;
+          const sz0 = n.startX * sinS + n.startZ * cosS;
+
+          const lx = sx0 + (n.tx - sx0) * eased;
+          const ly = n.startY + (n.ty - n.startY) * eased;
+          const lz = sz0 + (n.tz - sz0) * eased;
+
+          const x1 = lx * cosY - lz * sinY;
+          const z1 = lx * sinY + lz * cosY;
+          const y2 = ly * cosX - z1 * sinX;
+          const z2 = ly * sinX + z1 * cosX;
+
+          const wz = z2 * heartScale;
+          const fov = perspective / (perspective + wz);
+
+          n.sx = cx + x1 * heartScale * fov;
+          n.sy = cy + y2 * heartScale * fov;
+          n.sz = wz;
+          n.fov = fov;
+        }
+
+        // Sort back-to-front by Z depth
+        drawOrder.sort((a, b) => nodes[b].sz - nodes[a].sz);
+
+        // Render words (ZERO ctx.shadowBlur for locked 60 FPS!)
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        const isMobile = width < 640;
+        const fontMult = isMobile ? 0.86 : 1.0;
+
+        for (let k = 0; k < drawOrder.length; k++) {
+          const idx = drawOrder[k];
+          const n = nodes[idx];
+          const isActive = idx === activeIndex;
+
+          const depthNorm = Math.max(0, Math.min(1, (n.fov - 0.62) / 0.72));
+          const fontSize = Math.max(7, n.baseSize * fontMult * n.fov * (isActive ? 1.38 : 1));
+
+          if (isActive) {
+            // Cheap, gorgeous layered highlight instead of shadowBlur
+            ctx.font = `700 ${fontSize.toFixed(1)}px Inter, system-ui, sans-serif`;
+            ctx.globalAlpha = 0.28;
+            ctx.fillStyle = "#ff2a85";
+            ctx.fillText(n.text, n.sx, n.sy + 1.5);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(n.text, n.sx, n.sy);
+          } else {
+            const alpha = (n.isRim ? 0.34 : 0.18) + depthNorm * (n.isRim ? 0.66 : 0.74);
+            ctx.font = `500 ${fontSize.toFixed(1)}px Inter, system-ui, sans-serif`;
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = depthNorm > 0.62 ? "#fff0f7" : (n.isRim ? "#ff9ed0" : "#f58ec4");
+            ctx.fillText(n.text, n.sx, n.sy);
+          }
+        }
+        ctx.globalAlpha = 1;
+
+        requestAnimationFrame(animate);
+      }
+
+      // Hit-test clicked/tapped word
+      function pickNodeAt(px, py) {
+        let bestIdx = -1;
+        let bestDist = 42;
+        for (let k = drawOrder.length - 1; k >= 0; k--) {
+          const idx = drawOrder[k];
+          const n = nodes[idx];
+          const dx = px - n.sx;
+          const dy = py - n.sy;
+          const d = Math.hypot(dx, dy);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = idx;
+          }
+        }
+        if (bestIdx !== -1) {
+          activeIndex = bestIdx;
+          updateSelectedDisplay(nodes[bestIdx]);
+        }
+      }
+
+      // Pointer & Touch controls (drag with inertia + pinch zoom)
+      function onPointerDown(e) {
+        if (e.touches && e.touches.length === 2) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          initialPinchDist = Math.hypot(dx, dy);
+          return;
+        }
+        isDragging = true;
+        dragMoved = false;
+        const pt = e.touches ? e.touches[0] : e;
+        lastX = pt.clientX;
+        lastY = pt.clientY;
+        velX = 0;
+        velY = 0;
+      }
+
+      function onPointerMove(e) {
+        if (e.touches && e.touches.length === 2 && initialPinchDist) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          targetZoom = Math.max(0.55, Math.min(2.2, targetZoom * (dist / initialPinchDist)));
+          initialPinchDist = dist;
+          return;
+        }
+        if (!isDragging) return;
+        const pt = e.touches ? e.touches[0] : e;
+        const dx = pt.clientX - lastX;
+        const dy = pt.clientY - lastY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMoved = true;
+
+        const sens = 0.0065;
+        rotY += dx * sens;
+        rotX += dy * sens;
+        velY = dx * sens * 0.6;
+        velX = dy * sens * 0.6;
+
+        lastX = pt.clientX;
+        lastY = pt.clientY;
+      }
+
+      function onPointerUp(e) {
+        if (!dragMoved && isDragging) {
+          const pt = e.changedTouches ? e.changedTouches[0] : e;
+          pickNodeAt(pt.clientX, pt.clientY);
+        }
+        isDragging = false;
+        initialPinchDist = null;
+      }
+
+      canvas.addEventListener("mousedown", onPointerDown);
+      window.addEventListener("mousemove", onPointerMove);
+      window.addEventListener("mouseup", onPointerUp);
+
+      canvas.addEventListener("touchstart", onPointerDown, { passive: true });
+      window.addEventListener("touchmove", onPointerMove, { passive: true });
+      window.addEventListener("touchend", onPointerUp);
+
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        targetZoom = Math.max(0.55, Math.min(2.2, targetZoom + (e.deltaY > 0 ? -0.1 : 0.1)));
+      }, { passive: false });
+
+      // UI buttons
+      replayBtn.addEventListener("click", startGathering);
+
+      toggleRotateBtn.addEventListener("click", () => {
+        autoRotate = !autoRotate;
+        toggleIcon.textContent = autoRotate ? "⏸" : "▶";
+        toggleLabel.textContent = autoRotate ? "Aylanish" : "Davom etish";
+      });
+
+      zoomInBtn.addEventListener("click", () => {
+        targetZoom = Math.min(2.2, targetZoom + 0.18);
+      });
+
+      zoomOutBtn.addEventListener("click", () => {
+        targetZoom = Math.max(0.55, targetZoom - 0.18);
+      });
+
+      let resizeTimer;
+      window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(resize, 150);
+      });
+
+      // Boot
+      resize();
+      buildHeart();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
